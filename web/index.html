@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Probador del carrito</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, sans-serif;
+        color: #24292f;
+        background: #f6f8fa;
+      }
+
+      body {
+        box-sizing: border-box;
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 2rem 1rem;
+      }
+
+      h1 {
+        margin-bottom: 0.5rem;
+      }
+
+      .intro {
+        color: #57606a;
+        margin-top: 0;
+      }
+
+      #items {
+        display: grid;
+        gap: 0.75rem;
+        margin: 1.5rem 0;
+      }
+
+      .item {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+        align-items: end;
+        gap: 0.75rem;
+        padding: 1rem;
+        border: 1px solid #d0d7de;
+        border-radius: 6px;
+        background: white;
+      }
+
+      label {
+        display: grid;
+        gap: 0.35rem;
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+
+      input,
+      button {
+        box-sizing: border-box;
+        min-height: 2.5rem;
+        padding: 0.5rem 0.75rem;
+        border: 1px solid #d0d7de;
+        border-radius: 6px;
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+        background: white;
+      }
+
+      button:hover {
+        background: #f3f4f6;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+      }
+
+      .primary {
+        color: white;
+        border-color: #1f883d;
+        background: #1f883d;
+      }
+
+      .primary:hover {
+        background: #1a7f37;
+      }
+
+      #resultado {
+        min-height: 1.5rem;
+        margin-top: 1.25rem;
+        font-size: 1.25rem;
+        font-weight: 700;
+      }
+
+      #resultado.error {
+        color: #cf222e;
+      }
+
+      @media (max-width: 560px) {
+        .item {
+          grid-template-columns: 1fr 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Probador del carrito</h1>
+      <p class="intro">
+        Agrega varios productos. Deja el descuento vacío para no aplicarlo; la
+        cantidad negativa se envía a la función para probar su error.
+      </p>
+
+      <form id="carrito-form">
+        <div id="items" aria-label="Productos del carrito"></div>
+        <div class="actions">
+          <button id="agregar-item" type="button">Agregar producto</button>
+          <button class="primary" type="submit">Calcular total</button>
+        </div>
+      </form>
+
+      <p id="resultado" role="status" aria-live="polite"></p>
+    </main>
+
+    <script type="module">
+      const form = document.querySelector("#carrito-form");
+      const itemsContainer = document.querySelector("#items");
+      const result = document.querySelector("#resultado");
+
+      function createField(labelText, fieldName, required) {
+        const label = document.createElement("label");
+        const caption = document.createElement("span");
+        const input = document.createElement("input");
+
+        caption.textContent = labelText;
+        input.type = "number";
+        input.step = "any";
+        input.required = required;
+        input.dataset.field = fieldName;
+
+        if (fieldName === "descuento") {
+          input.min = "0";
+          input.max = "1";
+          input.placeholder = "Opcional";
+        }
+
+        label.append(caption, input);
+        return label;
+      }
+
+      function addItem() {
+        const row = document.createElement("div");
+        const removeButton = document.createElement("button");
+
+        row.className = "item";
+        row.append(
+          createField("Precio", "precio", true),
+          createField("Cantidad", "cantidad", true),
+          createField("Descuento (0 a 1)", "descuento", false),
+        );
+
+        removeButton.type = "button";
+        removeButton.textContent = "Quitar";
+        removeButton.dataset.remove = "true";
+        row.append(removeButton);
+        itemsContainer.append(row);
+      }
+
+      document.querySelector("#agregar-item").addEventListener("click", addItem);
+      itemsContainer.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element)) {
+          return;
+        }
+
+        const removeButton = event.target.closest("[data-remove]");
+        if (removeButton) {
+          removeButton.closest(".item").remove();
+        }
+      });
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        result.classList.remove("error");
+        result.textContent = "Calculando…";
+
+        const items = [...itemsContainer.querySelectorAll(".item")].map((row) => {
+          const precio = Number(row.querySelector('[data-field="precio"]').value);
+          const cantidad = Number(row.querySelector('[data-field="cantidad"]').value);
+          const descuentoInput = row.querySelector('[data-field="descuento"]');
+
+          return {
+            precio,
+            cantidad,
+            ...(descuentoInput.value === ""
+              ? {}
+              : { descuento: Number(descuentoInput.value) }),
+          };
+        });
+
+        try {
+          const response = await fetch("/api/calcular-total", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ items }),
+          });
+          const data = await response.json();
+
+          if (!response.ok) {
+            throw new Error(data.error);
+          }
+
+          result.textContent = `Total: ${data.total.toFixed(2)}`;
+        } catch (error) {
+          result.classList.add("error");
+          result.textContent =
+            error instanceof Error ? error.message : "No se pudo calcular el total.";
+        }
+      });
+
+      addItem();
+    </script>
+  </body>
+</html>
